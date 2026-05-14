@@ -3,7 +3,10 @@ import { useCallback, useState } from 'react'
 
 import { loadAgentDefinitions } from '../utils/local-agent-registry'
 import { logger } from '../utils/logger'
-import { filterNetworkErrors } from '../utils/validation-error-helpers'
+import {
+  filterNetworkErrors,
+  onlyHasNetworkErrors,
+} from '../utils/validation-error-helpers'
 
 export type ValidationError = {
   id: string
@@ -50,6 +53,23 @@ export const useAgentValidation = (): UseAgentValidationResult => {
         const filteredValidationErrors = filterNetworkErrors(
           validationResult.validationErrors,
         )
+
+        if (
+          filteredValidationErrors.length === 0 &&
+          onlyHasNetworkErrors(validationResult.validationErrors)
+        ) {
+          const localValidationResult = await validateAgents(agentDefinitions)
+          const localValidationErrors = filterNetworkErrors(
+            localValidationResult.validationErrors,
+          )
+
+          setValidationErrors(localValidationErrors)
+          return {
+            success: localValidationResult.success,
+            errors: localValidationErrors,
+          }
+        }
+
         setValidationErrors(filteredValidationErrors)
         return { success: false, errors: filteredValidationErrors }
       }

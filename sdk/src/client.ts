@@ -1,7 +1,7 @@
 import { API_KEY_ENV_VAR } from '@codebuff/common/constants/paths'
 
 import { WEBSITE_URL } from './constants'
-import { getCodebuffApiKeyFromEnv } from './env'
+import { getCodebuffApiKeyFromEnv, getOpenAICompatibleApiKeyFromEnv } from './env'
 import { run } from './run'
 
 import type { RunOptions, CodebuffClientOptions } from './run'
@@ -15,18 +15,27 @@ export class CodebuffClient {
 
   constructor(options: CodebuffClientOptions) {
     const foundApiKey = options.apiKey ?? getCodebuffApiKeyFromEnv()
-    if (!foundApiKey) {
+    const openAICompatibleApiKey = getOpenAICompatibleApiKeyFromEnv()
+
+    // Resolve API key: cloud key takes priority, fall back to local provider placeholder.
+    const apiKey =
+      foundApiKey ??
+      (openAICompatibleApiKey ? 'openai-compatible-local' : undefined)
+
+    if (!apiKey) {
       throw new Error(
         `Codebuff API key not found. Please provide an apiKey in the constructor of CodebuffClient or set the ${API_KEY_ENV_VAR} environment variable.`,
       )
     }
 
     this.options = {
-      apiKey: foundApiKey,
+      apiKey,
       handleEvent: (event) => {
         if (event.type === 'error') {
           throw new Error(
-            `Received error: ${event.message}.\n\nProvide a handleEvent function to handle this error.`,
+            `Received error: ${event.message}.
+
+Provide a handleEvent function to handle this error.`,
           )
         }
       },

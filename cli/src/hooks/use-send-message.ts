@@ -98,6 +98,22 @@ const buildPromptWithContext = (
   return ''
 }
 
+const DEFAULT_VALIDATION_ERROR = {
+  id: NETWORK_ERROR_ID,
+  message:
+    'Agent validation failed before the run started. Please try again.',
+}
+
+const formatValidationFailureMessage = (
+  errors: Array<{ id: string; message: string }>,
+) => {
+  const details = errors
+    .map((error) => `- ${error.message}`)
+    .join('\n')
+
+  return `⚠️ Message was not sent because preflight validation failed.\n${details}`
+}
+
 export const useSendMessage = ({
   inputRef,
   activeSubagentsRef,
@@ -298,18 +314,11 @@ export const useSendMessage = ({
           )
           const errorsToAttach =
             validationResult.errors.length === 0
-              ? [
-                  // Hide this for now, as validate endpoint may be flaky and we don't want to bother users.
-                  // {
-                  //   id: NETWORK_ERROR_ID,
-                  //   message:
-                  //     'Agent validation failed. This may be due to a network issue or temporary server problem. Please try again.',
-                  // },
-                ]
+              ? [DEFAULT_VALIDATION_ERROR]
               : validationResult.errors
 
-          setMessages((prev) =>
-            prev.map((msg) => {
+          setMessages((prev) => [
+            ...prev.map((msg) => {
               if (msg.id !== userMessageId) {
                 return msg
               }
@@ -318,7 +327,12 @@ export const useSendMessage = ({
                 validationErrors: errorsToAttach,
               }
             }),
-          )
+            createErrorChatMessage(
+              formatValidationFailureMessage(errorsToAttach),
+            ),
+          ])
+          await yieldToEventLoop()
+          setTimeout(() => scrollToLatest(), 0)
           resetEarlyReturnState({
             setCanProcessQueue,
             updateChainInProgress,

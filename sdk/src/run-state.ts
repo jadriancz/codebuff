@@ -225,7 +225,7 @@ function createDiscoveredProjectReader(params: {
 }
 
 function getFileSize(stats: Awaited<ReturnType<CodebuffFileSystem['stat']>>) {
-  return typeof stats.size === 'number' ? stats.size : 0
+  return stats != null && typeof stats.size === 'number' ? stats.size : 0
 }
 
 /**

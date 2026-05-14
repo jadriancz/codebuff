@@ -48,3 +48,25 @@ export const getByokOpenrouterApiKeyFromEnv = (): string | undefined => {
 export const getChatGptOAuthTokenFromEnv = (): string | undefined => {
   return process.env[CHATGPT_OAUTH_TOKEN_ENV_VAR]
 }
+
+/**
+ * Get OpenAI-Compatible provider API key from environment variable.
+ * When set, Codebuff will use this provider directly instead of the cloud backend.
+ */
+export const getOpenAICompatibleApiKeyFromEnv = (): string | undefined => {
+  return process.env.OPENAI_COMPATIBLE_API_KEY
+}
+
+/**
+ * Get OpenAI-Compatible model ID from environment variable.
+ */
+export const getOpenAICompatibleModelFromEnv = (): string | undefined => {
+  return process.env.OPENAI_COMPATIBLE_MODEL
+}
+
+/**
+ * Get OpenAI-Compatible base URL from environment variable (default: http://localhost:11434/v1).
+ */
+export const getOpenAICompatibleBaseUrlFromEnv = (): string => {
+  return process.env.OPENAI_COMPATIBLE_BASE_URL || 'http://localhost:11434/v1'
+}

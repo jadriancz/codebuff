@@ -17,3 +17,16 @@ export function filterNetworkErrors(
 ): Array<{ id: string; message: string }> {
   return errors.filter((error) => error.id !== NETWORK_ERROR_ID)
 }
+
+/**
+ * Returns true when validation failed exclusively because remote validation
+ * could not be reached.
+ */
+export function onlyHasNetworkErrors(
+  errors: Array<{ id: string; message: string }>,
+): boolean {
+  return (
+    errors.length > 0 &&
+    errors.every((error) => error.id === NETWORK_ERROR_ID)
+  )
+}

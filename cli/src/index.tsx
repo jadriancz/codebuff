@@ -373,6 +373,12 @@ async function main(): Promise<void> {
       const apiKey = getAuthTokenDetails().token ?? ''
 
       if (!apiKey) {
+        // If using an OpenAI-Compatible local provider, skip cloud auth entirely.
+        if (process.env.OPENAI_COMPATIBLE_API_KEY) {
+          setRequireAuth(false)
+          setHasInvalidCredentials(false)
+          return
+        }
         setRequireAuth(true)
         setHasInvalidCredentials(false)
         return

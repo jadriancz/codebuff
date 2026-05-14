@@ -49,11 +49,15 @@ export async function getCodebuffClient(): Promise<CodebuffClient | null> {
     const { token: apiKey } = getAuthTokenDetails()
 
     if (!apiKey) {
-      logger.warn(
-        {},
-        `No authentication token found. Please run the login flow or set ${API_KEY_ENV_VAR}.`,
-      )
-      return null
+      // If using an OpenAI-Compatible local provider, use a placeholder API key.
+      // The SDK client.ts already accepts this as valid for local-only mode.
+      if (!process.env.OPENAI_COMPATIBLE_API_KEY) {
+        logger.warn(
+          {},
+          `No authentication token found. Please run the login flow or set ${API_KEY_ENV_VAR}.`,
+        )
+        return null
+      }
     }
 
     const projectRoot = getProjectRoot()

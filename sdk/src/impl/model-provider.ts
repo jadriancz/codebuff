@@ -2,6 +2,7 @@
  * Model provider abstraction for routing requests to the appropriate LLM provider.
  *
  * This module handles:
+ * - OpenAI-Compatible: Direct requests to a custom OpenAI-compatible API using user's API key
  * - ChatGPT OAuth: Direct requests to OpenAI API using user's OAuth token
  * - Default: Requests through Codebuff backend (which routes to OpenRouter)
  */
@@ -26,7 +27,12 @@ import { WEBSITE_URL } from '../constants'
 import {
   getValidChatGptOAuthCredentials,
 } from '../credentials'
-import { getByokOpenrouterApiKeyFromEnv } from '../env'
+import {
+  getByokOpenrouterApiKeyFromEnv,
+  getOpenAICompatibleApiKeyFromEnv,
+  getOpenAICompatibleModelFromEnv,
+  getOpenAICompatibleBaseUrlFromEnv,
+} from '../env'
 import {
   createChatGptBackendFetch,
   extractChatGptAccountId,
@@ -109,15 +115,24 @@ type OpenRouterUsageAccounting = {
 /**
  * Get the appropriate model for a request.
  *
- * If ChatGPT OAuth credentials are available and the model is an OpenAI model,
- * returns an OpenAI direct model. Otherwise, returns the Codebuff backend model.
- * 
- * This function is async because it may need to refresh the OAuth token.
+ * Priority:
+ * 1. OpenAI-Compatible (if OPENAI_COMPATIBLE_API_KEY is set) - direct, no cloud dependency
+ * 2. ChatGPT OAuth (if credentials available and model is allowed)
+ * 3. Codebuff backend (default, routes through Codebuff cloud -> OpenRouter)
  */
 export async function getModelForRequest(params: ModelRequestParams): Promise<ModelResult> {
   const { apiKey, model, skipChatGptOAuth, costMode } = params
 
-  // Check if we should use ChatGPT OAuth direct
+  // Priority 1: OpenAI-Compatible local provider - takes precedence when env var is set
+  const openAICompatibleApiKey = getOpenAICompatibleApiKeyFromEnv()
+  if (openAICompatibleApiKey) {
+    return {
+      model: createOpenAICompatibleModel(openAICompatibleApiKey, model),
+      isChatGptOAuth: false,
+    }
+  }
+
+  // Priority 2: Check if we should use ChatGPT OAuth direct
   // Only attempt for allowlisted models; non-allowlisted models silently fall through to backend.
   if (
     CHATGPT_OAUTH_ENABLED &&
@@ -152,11 +167,35 @@ export async function getModelForRequest(params: ModelRequestParams): Promise<Mo
     }
   }
 
-  // Default: use Codebuff backend
+  // Priority 3: Default — use Codebuff backend
   return {
     model: createCodebuffBackendModel(apiKey, model),
     isChatGptOAuth: false,
   }
+}
+
+/**
+ * Create an OpenAI-Compatible model using custom base URL and API key.
+ * Requires OPENAI_COMPATIBLE_API_KEY env var to be set.
+ */
+function createOpenAICompatibleModel(apiKey: string, model: string): LanguageModel {
+  const openAICompatibleModel = getOpenAICompatibleModelFromEnv() || model
+  const openAICompatibleBaseUrl = getOpenAICompatibleBaseUrlFromEnv()
+
+  return new OpenAICompatibleChatLanguageModel(openAICompatibleModel, {
+    provider: 'openai-compatible',
+    url: ({ path: endpoint }) =>
+      new URL(endpoint.replace(/^\//, ''), openAICompatibleBaseUrl.replace(/\/?$/, '/')).toString(),
+    headers: () => ({
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'user-agent': `ai-sdk/openai-compatible/${VERSION}/custom`,
+    }),
+    metadataExtractor: undefined,
+    fetch: undefined,
+    includeUsage: undefined,
+    supportsStructuredOutputs: false,
+  })
 }
 
 /**

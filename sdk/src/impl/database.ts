@@ -43,6 +43,46 @@ const agentsResponseSchema = z.object({
   data: DynamicAgentTemplateSchema,
 })
 
+/** Detect local/offline mode: when OPENAI_COMPATIBLE_API_KEY is set, all HTTP
+ *  calls to the cloud backend are skipped and local stubs are returned. */
+const IS_LOCAL_MODE =
+  typeof process !== 'undefined' &&
+  process.env?.OPENAI_COMPATIBLE_API_KEY != null &&
+  process.env.OPENAI_COMPATIBLE_API_KEY !== ''
+
+/** Helper to build a minimal agent template for local mode. */
+function createLocalAgentTemplate(agentId: string) {
+  return {
+    id: agentId,
+    displayName: `Local: ${agentId}`,
+    model: 'openai/gpt-4o-mini',
+    mcpServers: {},
+    spawnableAgents: [],
+    toolNames: [
+      'code_search',
+      'glob',
+      'list_directory',
+      'read_files',
+      'read_subtree',
+      'run_terminal_command',
+      'spawn_agents',
+      'str_replace',
+      'suggest_followups',
+      'write_file',
+      'task_completed',
+      'end_turn',
+    ],
+    systemPrompt: 'You are a helpful AI coding assistant.',
+    instructionsPrompt: 'Complete the task the user has requested.',
+    stepPrompt: 'Continue working on the task.',
+    outputMode: 'last_message' as const,
+    outputSchema: undefined,
+    inputSchema: {},
+    includeMessageHistory: true,
+    inheritParentSystemPrompt: false,
+  }
+}
+
 /**
  * Fetch with retry logic for transient errors (502, 503, etc.)
  * Implements exponential backoff between retries.
@@ -218,6 +258,13 @@ export async function fetchAgentFromDatabase(
   const { apiKey, parsedAgentId, logger } = params
   const { publisherId, agentId, version } = parsedAgentId
 
+  // In local mode, return a minimal valid agent template without HTTP calls
+  if (IS_LOCAL_MODE) {
+    const fullAgentId = `${publisherId}/${agentId}${version ? '@' + version : ''}`
+    logger.info?.(`[local-mode] Using fallback agent template for: ${fullAgentId}`)
+    return createLocalAgentTemplate(fullAgentId)
+  }
+
   const url = new URL(
     `/api/v1/agents/${publisherId}/${agentId}/${version ? version : 'latest'}`,
     WEBSITE_URL,
@@ -304,6 +351,13 @@ export async function startAgentRun(
 ): ReturnType<StartAgentRunFn> {
   const { apiKey, agentId, ancestorRunIds, logger } = params
 
+  // In local mode, skip server calls and return a stub runId
+  if (IS_LOCAL_MODE) {
+    const stubRunId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    logger.debug?.(`[local-mode] startAgentRun returning stub runId: ${stubRunId}`)
+    return stubRunId
+  }
+
   const url = new URL(`/api/v1/agent-runs`, WEBSITE_URL)
 
   try {
@@ -358,6 +412,12 @@ export async function finishAgentRun(
     logger,
   } = params
 
+  // In local mode, skip server calls
+  if (IS_LOCAL_MODE) {
+    logger.debug?.(`[local-mode] finishAgentRun skipped for run: ${runId}`)
+    return
+  }
+
   const url = new URL(`/api/v1/agent-runs`, WEBSITE_URL)
 
   try {
@@ -407,6 +467,12 @@ export async function addAgentStep(
     startTime,
     logger,
   } = params
+
+  // In local mode, skip server calls
+  if (IS_LOCAL_MODE) {
+    logger.debug?.(`[local-mode] addAgentStep skipped for run: ${agentRunId}, step: ${stepNumber}`)
+    return null
+  }
 
   const url = new URL(`/api/v1/agent-runs/${agentRunId}/steps`, WEBSITE_URL)
 

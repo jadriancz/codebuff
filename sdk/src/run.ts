@@ -20,6 +20,7 @@ import { cloneDeep } from 'lodash'
 
 import { getErrorStatusCode } from './error-utils'
 import { getAgentRuntimeImpl } from './impl/agent-runtime'
+import { getOpenAICompatibleApiKeyFromEnv } from './env'
 import { getUserInfoFromApiKey } from './impl/database'
 import { initialSessionState, applyOverridesToSessionState } from './run-state'
 import { changeFile } from './tools/change-file'
@@ -495,17 +496,22 @@ async function runOnce({
 
   const promptId = Math.random().toString(36).substring(2, 15)
 
-  // Send input
-  const userInfo = await getUserInfoFromApiKey({
-    ...agentRuntimeImpl,
-    apiKey,
-    fields: ['id'],
-  })
-  if (!userInfo) {
-    return getCancelledRunState('Invalid API key or user not found')
+  // Skip cloud auth when using an OpenAI-Compatible local provider
+  const openAICompatibleApiKey = getOpenAICompatibleApiKeyFromEnv()
+  let userId
+  if (openAICompatibleApiKey) {
+    userId = 'local-user'
+  } else {
+    const userInfo = await getUserInfoFromApiKey({
+      ...agentRuntimeImpl,
+      apiKey,
+      fields: ['id'],
+    })
+    if (!userInfo) {
+      return getCancelledRunState('Invalid API key or user not found')
+    }
+    userId = userInfo.id
   }
-
-  const userId = userInfo.id
 
   if (signal?.aborted) {
     return getCancelledRunState('Run cancelled by user.')

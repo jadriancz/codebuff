@@ -49,6 +49,11 @@ export const useConnectionStatus = (
   const previousConnectedRef = useRef<boolean | null>(null)
 
   useEffect(() => {
+    // When using a local OpenAI-Compatible provider, no cloud backend to connect to.
+    if (process.env.OPENAI_COMPATIBLE_API_KEY) {
+      return
+    }
+
     let isMounted = true
     let timeoutId: NodeJS.Timeout | null = null
     let consecutiveSuccesses = 0
